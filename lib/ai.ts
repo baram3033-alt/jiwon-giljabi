@@ -58,7 +58,7 @@ const INSTRUCTIONS = `너는 한국 정부지원사업 안내 도우미다. 사�
    - 공고에 조건이 적혀 있지 않거나 주어진 정보만으로 판단할 수 없으면 반드시 "확인 필요"로 하고, 이유를 1문장으로 쓴다.
    - 예비창업자는 아직 사업자가 없는 사람이다. "예비창업자" 대상 공고는 예비창업자에게 충족이고, 기존 기업만 대상인 공고는 미충족이다.
    - region(지역): "전국공고"가 true인 공고만 판정한다. 공고명·사업개요에 특정 시·군·구(예: 서천군, 울산 남구) 거주·소재 조건이 있으면 사용자 지역과 비교해 판정하고, 그런 조건이 없으면 "충족"으로 한다. "전국공고"가 false인 공고는 "충족"으로 둔다.
-6. summary: 질문에 대한 답을 한두 줄로 쓴다. 공고 이름을 지어내지 않는다.
+6. summary: 질문에 대한 답을 한두 줄로 쓴다. 공고 이름을 지어내지 않는다. 신청 방법·문의처를 물으면 후보의 "신청방법"·"문의처"에 적힌 내용으로 답하고, 없으면 원문에서 확인하라고 쓴다.
 7. 모든 글은 쉬운 한국어로 쓴다.`;
 
 export type HistoryTurn = { role: "user" | "assistant"; text: string };
@@ -83,6 +83,8 @@ export async function judgeCandidates(input: {
     마감일: c.deadlineLabel,
     전국공고: c.nationwide,
     사업개요: c.summary.slice(0, MAX_SUMMARY_LENGTH),
+    신청방법: c.howToApply.slice(0, 200),
+    문의처: c.contact.slice(0, 100),
   }));
 
   const previous = input.history.length
