@@ -53,6 +53,28 @@ export function parseDeadline(period: string): Deadline {
   return { kind: "date", start: dates[0], end: dates[dates.length - 1] };
 }
 
+// 사업개요 본문에서 마감일을 찾는다 (검토 후 성공 기준 5번 점검에서 발견)
+// 신청기간 칸이 "예산 소진시까지"여도 본문에 "접수 마감일 변경 : 2026년 12월 31일"처럼 실제 마감이 적힌 공고가 있다.
+// "마감·접수기간·신청기간·모집기간"이라는 말 바로 뒤(40자 안)에 적힌 날짜만 본다.
+// (예: "바우처 사용 기한 2027년 2월 26일"처럼 마감이 아닌 날짜는 읽지 않는다)
+const DEADLINE_HINT = /(?:접수|신청|모집)?\s*마감일?|(?:접수|신청|모집)\s*기간/g;
+
+export function deadlineFromText(text: string): Deadline {
+  const ends: string[] = [];
+  const starts: string[] = [];
+  for (const match of text.matchAll(DEADLINE_HINT)) {
+    const after = text.slice(match.index + match[0].length, match.index + match[0].length + 40);
+    const found = parseDeadline(after.split(/[☞※]/)[0]);
+    if (found.kind === "date") {
+      starts.push(found.start);
+      ends.push(found.end);
+    }
+  }
+  if (ends.length === 0) return { kind: "open" };
+  // 변경 공고는 예전·바뀐 마감일이 함께 적힐 수 있어 가장 늦은 날짜를 마감으로 본다
+  return { kind: "date", start: starts.sort()[0], end: ends.sort()[ends.length - 1] };
+}
+
 export function deadlineLabel(deadline: Deadline): string {
   return deadline.kind === "date" ? deadline.end : OPEN_PERIOD_LABEL;
 }
@@ -140,7 +162,9 @@ export function todayInKorea(now: Date = new Date()): string {
 
 // 공고 한 건을 후보 모양으로 바꾼다 (마감 정보·전국 여부를 붙인다)
 export function toCandidate(notice: Notice): Candidate {
-  const deadline = parseDeadline(notice.period);
+  // 신청기간 칸에 날짜가 없으면 본문에 적힌 마감일을 쓴다
+  const fromPeriod = parseDeadline(notice.period);
+  const deadline = fromPeriod.kind === "date" ? fromPeriod : deadlineFromText(notice.summary);
   return {
     ...notice,
     deadline,

@@ -163,3 +163,26 @@ describe("검토 후 보완 (2·4·7·13번)", () => {
     expect(result[0].id).toBe("PRE");
   });
 });
+
+describe("본문 속 마감일 (성공 기준 5번 점검)", () => {
+  const voucher =
+    "☞ 소상공인 1개사당 25만원 한도로 바우처 사용 지원 <주요 변경사항> ㅇ 접수 마감일 변경 : 2026년 12월 31일(목) 18시까지 ㅇ 바우처 사용 기한 변경 : 2027년 2월 26일(금)까지";
+
+  it("신청기간이 '예산 소진시까지'여도 본문의 접수 마감일을 마감일로 쓴다", () => {
+    const n = notice({ id: "VOUCHER", period: "예산 소진시까지", summary: voucher });
+    const [c] = selectCandidates([n], { region: "강원", question: "", today: TODAY });
+    expect(c.deadline).toEqual({ kind: "date", start: "2026-12-31", end: "2026-12-31" });
+    expect(c.deadlineLabel).toBe("2026-12-31");
+  });
+
+  it("마감과 상관없는 날짜(사용 기한, 행사 날짜)는 마감일로 보지 않는다", () => {
+    const n = notice({ period: "예산 소진시까지", summary: "바우처 사용 기한 2027년 2월 26일까지, 박람회는 2027년 05월 12일 개최" });
+    const [c] = selectCandidates([n], { region: "강원", question: "", today: TODAY });
+    expect(c.deadlineLabel).toBe(OPEN_PERIOD_LABEL);
+  });
+
+  it("본문의 마감일이 지났으면 뺀다", () => {
+    const n = notice({ period: "상시 접수", summary: "신청기간: 2026.11.01 ~ 2026.11.30" });
+    expect(selectCandidates([n], { region: "강원", question: "", today: TODAY })).toEqual([]);
+  });
+});
