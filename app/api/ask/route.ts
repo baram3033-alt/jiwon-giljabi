@@ -6,7 +6,7 @@ import { z } from "zod";
 import { AiError, judgeCandidates } from "@/lib/ai";
 import { BizinfoError, fetchNotices } from "@/lib/bizinfo";
 import { conditionsSchema } from "@/lib/conditions";
-import { selectCandidates, todayInKorea } from "@/lib/notices";
+import { isOpen, selectCandidates, toCandidate, todayInKorea } from "@/lib/notices";
 import { maskPersonalInfo } from "@/lib/privacy";
 import { resolveConditions } from "@/lib/question";
 import {
@@ -14,7 +14,9 @@ import {
   BIZINFO_ERROR_MESSAGE,
   DISCLAIMER,
   EMPTY_MESSAGE,
+  buildAnswer,
   buildCards,
+  buildSummary,
   type AskResponse,
 } from "@/lib/recommend";
 
@@ -26,6 +28,8 @@ const requestSchema = z.object({
     .array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().max(2000) }))
     .max(6)
     .default([]),
+  // 직전 답에서 보여 준 공고 id: 이어 묻기("첫 번째 공고는…")에 답할 수 있도록 후보에 다시 넣는다
+  previousIds: z.array(z.string().max(40)).max(4).default([]),
 });
 
 function reply(body: AskResponse, status = 200) {
@@ -56,23 +60,36 @@ export async function POST(request: Request) {
   const { effective, notice } = resolveConditions(parsed.data.conditions, question);
 
   try {
+    const today = todayInKorea();
     const notices = await fetchNotices(effective.fields);
-    const candidates = selectCandidates(notices, {
-      region: effective.region,
-      question,
-      today: todayInKorea(),
-    });
+    const selected = selectCandidates(notices, { region: effective.region, question, today });
+
+    // 직전에 보여 준 공고는 새 질문의 낱말과 상관없이 후보 맨 앞에 다시 넣는다 (마감 지난 것은 빼고)
+    const { previousIds } = parsed.data;
+    const previous = notices
+      .filter((n) => previousIds.includes(n.id) && !selected.some((c) => c.id === n.id))
+      .map(toCandidate)
+      .filter((c) => isOpen(c, today));
+    const candidates = [...previous, ...selected];
     if (candidates.length === 0) {
       return reply({ status: "empty", notice, message: EMPTY_MESSAGE });
     }
 
-    const answer = await judgeCandidates({ conditions: effective, question, history, candidates });
-    const cards = buildCards(candidates, answer.picks);
-    if (cards.length === 0) {
+    const ai = await judgeCandidates({ conditions: effective, question, history, candidates });
+    const cards = buildCards(candidates, ai.picks);
+    const answer = buildAnswer(candidates, ai.answer);
+    if (cards.length === 0 && !answer) {
       return reply({ status: "empty", notice, message: EMPTY_MESSAGE });
     }
 
-    return reply({ status: "ok", notice, summary: answer.summary, cards, disclaimer: DISCLAIMER });
+    return reply({
+      status: "ok",
+      notice,
+      summary: cards.length > 0 ? buildSummary(cards) : null,
+      answer,
+      cards,
+      disclaimer: DISCLAIMER,
+    });
   } catch (error) {
     // 서버 기록에는 자세한 이유를, 화면에는 안내 문구만 보낸다. 공고를 지어내지 않는다.
     if (error instanceof BizinfoError) {

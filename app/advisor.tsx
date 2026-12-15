@@ -16,17 +16,38 @@ type Message =
 // 서버에 함께 보낼 직전 대화 수 (질문·답 3번 분량)
 const HISTORY_LIMIT = 6;
 
-// 이어서 묻기 위해 AI에 보낼 직전 대화를 글자로 만든다
+// 이어서 묻기 위해 AI에 보낼 직전 대화를 글자로 만든다 (추천 순서와 공고 id를 함께)
 function toHistory(messages: Message[]) {
   return messages.slice(-HISTORY_LIMIT).map((message) => {
     if (message.role === "user") return { role: "user" as const, text: message.text };
     const r = message.response;
-    const text =
-      r.status === "ok"
-        ? `${r.summary} 추천한 공고: ${r.cards.map((card) => card.title).join(" / ")}`
-        : r.message;
+    let text: string;
+    if (r.status !== "ok") {
+      text = r.message;
+    } else {
+      const parts: string[] = [];
+      if (r.answer) parts.push(`[${r.answer.title} (id: ${r.answer.id})에 대한 답] ${r.answer.text}`);
+      if (r.cards.length > 0) {
+        parts.push(
+          `추천한 공고: ${r.cards.map((card, i) => `${i + 1}번째 ${card.title} (id: ${card.id})`).join(" / ")}`,
+        );
+      }
+      text = parts.join(" ");
+    }
     return { role: "assistant" as const, text: text.slice(0, 2000) };
   });
+}
+
+// 직전 답에서 보여 준 공고 id (이어 묻기 때 서버가 후보에 다시 넣는다)
+function previousIds(messages: Message[]): string[] {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (message.role !== "assistant" || message.response.status !== "ok") continue;
+    const { answer, cards } = message.response;
+    const ids = [...(answer ? [answer.id] : []), ...cards.map((card) => card.id)];
+    return [...new Set(ids)].slice(0, 4);
+  }
+  return [];
 }
 
 function AssistantReply({ response }: { response: AskResponse }) {
@@ -42,7 +63,23 @@ function AssistantReply({ response }: { response: AskResponse }) {
         <p className="rounded-xl bg-white p-4 text-sm text-gray-700 shadow-sm">{response.message}</p>
       ) : (
         <>
-          <p className="text-sm leading-relaxed text-gray-800">{response.summary}</p>
+          {response.answer && (
+            <div className="flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+              <p className="text-xs text-gray-500">「{response.answer.title}」에 대한 답</p>
+              <p className="text-sm leading-relaxed text-gray-800">{response.answer.text}</p>
+              <a
+                href={response.answer.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="self-start text-sm font-semibold text-blue-700 hover:underline"
+              >
+                원문 보기 →
+              </a>
+            </div>
+          )}
+          {response.summary && (
+            <p className="text-sm leading-relaxed text-gray-800">{response.summary}</p>
+          )}
           {response.cards.map((card) => (
             <NoticeCard key={card.id} card={card} />
           ))}
@@ -74,6 +111,7 @@ export default function Advisor() {
 
     const text = question.trim();
     const history = toHistory(messages);
+    const recentIds = previousIds(messages);
     setMessages((prev) => [...prev, { role: "user", text }]);
     setQuestion("");
     setLoading(true);
@@ -83,7 +121,12 @@ export default function Advisor() {
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conditions: conditions as Conditions, question: text, history }),
+        body: JSON.stringify({
+          conditions: conditions as Conditions,
+          question: text,
+          history,
+          previousIds: recentIds,
+        }),
       });
       response = (await res.json()) as AskResponse;
     } catch {

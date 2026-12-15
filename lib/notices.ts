@@ -102,6 +102,22 @@ export function todayInKorea(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(now);
 }
 
+// 공고 한 건을 후보 모양으로 바꾼다 (마감 정보·전국 여부를 붙인다)
+export function toCandidate(notice: Notice): Candidate {
+  const deadline = parseDeadline(notice.period);
+  return {
+    ...notice,
+    deadline,
+    deadlineLabel: deadlineLabel(deadline),
+    nationwide: isNationwide(notice),
+  };
+}
+
+// 마감일이 오늘보다 이전이 아니면 true (날짜끼리 글자로 비교해도 순서가 같다)
+export function isOpen(candidate: Candidate, today: string): boolean {
+  return candidate.deadline.kind === "open" || candidate.deadline.end >= today;
+}
+
 // 공고를 추려 AI에 보낼 후보를 만든다
 export function selectCandidates(
   notices: Notice[],
@@ -110,18 +126,8 @@ export function selectCandidates(
   const words = keywords(options.question);
 
   const candidates = notices
-    .map((notice) => {
-      const deadline = parseDeadline(notice.period);
-      return {
-        ...notice,
-        deadline,
-        deadlineLabel: deadlineLabel(deadline),
-        nationwide: isNationwide(notice),
-        score: relevance(notice, words),
-      };
-    })
-    // 마감일이 오늘보다 이전이면 뺀다 (날짜끼리 글자로 비교해도 순서가 같다)
-    .filter((c) => c.deadline.kind === "open" || c.deadline.end >= options.today)
+    .map((notice) => ({ ...toCandidate(notice), score: relevance(notice, words) }))
+    .filter((c) => isOpen(c, options.today))
     .filter((c) => matchesRegion(c, options.region));
 
   // 관련도가 높은 순서, 같으면 지역 공고를 전국 공고보다 먼저, 그다음 마감이 가까운 순서

@@ -6,7 +6,7 @@ import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import type { Conditions } from "./conditions";
 import type { Candidate } from "./notices";
-import type { AiPick } from "./recommend";
+import type { AiAnswer, AiPick } from "./recommend";
 
 // 사용할 OpenAI 모델: 빠르고 비용이 적은 소형 모델
 export const OPENAI_MODEL = "gpt-5.4-mini";
@@ -30,8 +30,16 @@ const verdictSchema = z.object({
 });
 
 // AI 답의 모양: 이 모양이 아니면 받지 않는다
+// 요약 글은 AI가 쓰지 않는다 (카드에 없는 공고를 말하지 못하게 앱이 만든다)
 const answerSchema = z.object({
-  summary: z.string().describe("질문에 대한 한두 줄 요약"),
+  answer: z
+    .object({
+      id: z.string().describe("답하는 공고 한 건의 id를 그대로"),
+      title: z.string().describe("그 id 공고의 공고명을 그대로"),
+      text: z.string().describe("그 공고 한 건에 대한 답 1~3문장"),
+    })
+    .nullable()
+    .describe("특정 공고에 대한 질문(이어 묻기)일 때만, 아니면 null"),
   picks: z
     .array(
       z.object({
@@ -60,7 +68,14 @@ const INSTRUCTIONS = `너는 한국 정부지원사업 안내 도우미다. 사�
    - 공고에 조건이 적혀 있지 않거나 주어진 정보만으로 판단할 수 없으면 반드시 "확인 필요"로 하고, 이유를 1문장으로 쓴다.
    - 예비창업자는 아직 사업자가 없는 사람이다. "예비창업자" 대상 공고는 예비창업자에게 충족이고, 기존 기업만 대상인 공고는 미충족이다.
    - region(지역): "전국공고"가 true인 공고만 판정한다. 공고명·사업개요에 특정 시·군·구(예: 서천군, 울산 남구) 거주·소재 조건이 있으면 사용자 지역과 비교해 판정하고, 그런 조건이 없으면 "충족"으로 한다. "전국공고"가 false인 공고는 "충족"으로 둔다.
-6. summary: 질문에 대한 답을 한두 줄로 쓴다. 공고 이름을 지어내지 않는다. 신청 방법·문의처를 물으면 후보의 "신청방법"·"문의처"에 적힌 내용으로 답하고, 없으면 원문에서 확인하라고 쓴다.
+6. 먼저 질문이 "이전 대화에서 추천한 공고 한 건"을 가리키는지 판단한다.
+   - 가리키는 경우: "첫 번째", "두 번째", "세 번째", "마지막", "그 공고", "이 사업", "위 공고"처럼 이전 추천을 가리키는 말이 있거나, 이전에 추천한 공고명을 말하며 신청 방법·문의처·마감일·서류·금액 등을 묻는 질문.
+     예: "첫 번째 공고는 어떻게 신청해?", "두 번째 거 마감 언제야?", "그 공고 문의처는?"
+     이때는 반드시 answer를 채우고 picks는 빈 배열로 둔다. "신청"이라는 말이 있어도 새 공고를 찾지 않는다.
+   - 그 밖의 질문(새 지원사업을 찾는 질문)이면 picks를 채우고 answer는 null로 둔다.
+   - answer.id·title은 그 공고의 id·공고명을 그대로 쓴다. "첫 번째"처럼 순서로 물으면 이전 대화의 추천 순서를 따른다.
+   - answer.text는 그 공고 한 건의 내용(사업개요·신청방법·문의처·마감일)만으로 1~3문장 쓴다. 다른 공고 이야기를 섞지 않는다. 적혀 있지 않으면 "공고 원문에서 확인해 주세요"라고 쓴다.
+   - 질문하는 공고가 후보에 없으면 answer는 null로 둔다.
 7. 모든 글은 쉬운 한국어로 쓴다.`;
 
 export type HistoryTurn = { role: "user" | "assistant"; text: string };
@@ -70,7 +85,7 @@ export async function judgeCandidates(input: {
   question: string;
   history: HistoryTurn[];
   candidates: Candidate[];
-}): Promise<{ summary: string; picks: AiPick[] }> {
+}): Promise<{ answer: AiAnswer | null; picks: AiPick[] }> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new AiError("OPENAI_API_KEY가 .env에 없음");
 
