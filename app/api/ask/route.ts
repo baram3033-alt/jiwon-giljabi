@@ -9,6 +9,7 @@ import { conditionsSchema } from "@/lib/conditions";
 import { isOpen, selectCandidates, toCandidate, todayInKorea } from "@/lib/notices";
 import { maskPersonalInfo } from "@/lib/privacy";
 import { resolveConditions } from "@/lib/question";
+import { RATE_LIMIT_MESSAGE, clientKey, isSameOrigin, takeToken } from "@/lib/rate-limit";
 import {
   AI_ERROR_MESSAGE,
   BIZINFO_ERROR_MESSAGE,
@@ -37,6 +38,14 @@ function reply(body: AskResponse, status = 200) {
 }
 
 export async function POST(request: Request) {
+  // 다른 사이트에서 부르거나 너무 자주 부르면 AI·기업마당을 부르기 전에 막는다 (검토 9번)
+  if (!isSameOrigin(request)) {
+    return reply({ status: "error", message: "허용되지 않은 요청입니다." }, 403);
+  }
+  if (!takeToken(clientKey(request))) {
+    return reply({ status: "error", message: RATE_LIMIT_MESSAGE }, 429);
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -62,7 +71,12 @@ export async function POST(request: Request) {
   try {
     const today = todayInKorea();
     const notices = await fetchNotices(effective.fields);
-    const selected = selectCandidates(notices, { region: effective.region, question, today });
+    const selected = selectCandidates(notices, {
+      region: effective.region,
+      question,
+      today,
+      companyType: effective.companyType,
+    });
 
     // 직전에 보여 준 공고는 새 질문의 낱말과 상관없이 후보 맨 앞에 다시 넣는다 (마감 지난 것은 빼고)
     const { previousIds } = parsed.data;

@@ -18,6 +18,7 @@ vi.mock("@/lib/ai", async (importOriginal) => ({
 
 const { POST } = await import("./route");
 const { BizinfoError } = await import("@/lib/bizinfo");
+const { RATE_LIMITS, RATE_LIMIT_MESSAGE, resetRateLimit } = await import("@/lib/rate-limit");
 
 function ask(question = "청년 창업 지원 알려줘", previousIds: string[] = []) {
   return POST(
@@ -51,6 +52,7 @@ const unmet = { result: "미충족", reason: "기존 기업만 대상" };
 const met = { result: "충족", reason: "" };
 
 beforeEach(() => {
+  resetRateLimit();
   fetchNotices.mockReset();
   judgeCandidates.mockReset();
 });
@@ -149,5 +151,27 @@ describe("요약과 이어 묻기 (검토 1·5번)", () => {
     await ask("첫 번째 공고는 어떻게 신청해?", ["PBLN_9"]);
     const ids = judgeCandidates.mock.calls[0][0].candidates.map((c: { id: string }) => c.id);
     expect(ids[0]).toBe("PBLN_9");
+  });
+});
+
+describe("호출 제한 (검토 9번)", () => {
+  it("1분에 정해진 횟수를 넘으면 AI를 부르지 않고 잠시 후 다시 하라고 답한다", async () => {
+    fetchNotices.mockResolvedValue([]);
+    for (let i = 0; i < RATE_LIMITS.perMinute; i++) await ask();
+    const body = await ask();
+    expect(body).toEqual({ status: "error", message: RATE_LIMIT_MESSAGE });
+    expect(fetchNotices).toHaveBeenCalledTimes(RATE_LIMITS.perMinute);
+  });
+
+  it("다른 사이트 화면에서 보낸 요청은 막는다", async () => {
+    const res = await POST(
+      new Request("http://localhost/api/ask", {
+        method: "POST",
+        headers: { origin: "https://evil.example", host: "localhost" },
+        body: "{}",
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(fetchNotices).not.toHaveBeenCalled();
   });
 });
