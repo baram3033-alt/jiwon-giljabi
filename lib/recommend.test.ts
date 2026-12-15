@@ -29,7 +29,7 @@ const unknown: Judgment = { result: "확인 필요", reason: "업력 조건이 �
 const unmet: Judgment = { result: "미충족", reason: "기존 기업만 대상" };
 
 function pick(id: string, companyType: Judgment = met, businessAge: Judgment = met): AiPick {
-  return { id, amount: "", eligibility: "", region: met, companyType, businessAge };
+  return { id, title: `공고 ${id}`, amount: "", eligibility: "", region: met, companyType, businessAge };
 }
 
 describe("카드 만들기", () => {
@@ -43,6 +43,11 @@ describe("카드 만들기", () => {
   it("후보에 없는 공고(지어낸 공고)는 버린다", () => {
     const cards = buildCards(candidates, [pick("없는공고"), pick("A")]);
     expect(cards.map((c) => c.id)).toEqual(["A"]);
+  });
+
+  it("id와 공고명이 어긋나면(다른 공고와 섞인 답) 버린다", () => {
+    const mixed = { ...pick("A"), title: "공고 B" };
+    expect(buildCards(candidates, [mixed])).toEqual([]);
   });
 
   it("미충족 공고는 빼고, 충족이 많은 순서 → 마감이 가까운 순서로 최대 3개", () => {

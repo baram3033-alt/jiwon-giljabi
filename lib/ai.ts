@@ -36,6 +36,7 @@ const answerSchema = z.object({
     .array(
       z.object({
         id: z.string().describe("후보 공고의 id를 그대로"),
+        title: z.string().describe("그 id 공고의 공고명을 그대로"),
         amount: z.string().describe("사업개요에 적힌 지원 금액, 없으면 빈 글자"),
         eligibility: z.string().describe("사업개요·지원대상에 적힌 신청 자격 1~2문장, 없으면 빈 글자"),
         region: verdictSchema.describe("전국공고가 true인 공고에서만 의미 있음"),
@@ -50,7 +51,8 @@ const INSTRUCTIONS = `너는 한국 정부지원사업 안내 도우미다. 사�
 
 반드시 지킬 규칙:
 1. 후보 공고에 있는 내용만 근거로 한다. 후보에 없는 공고를 만들거나, 공고에 없는 금액·자격·날짜를 추측해서 쓰지 않는다.
-2. 질문과 관련 있는 공고를 최대 ${MAX_PICKS}개 고르고, id는 후보의 id를 그대로 쓴다. 관련 있는 공고가 없으면 picks를 빈 배열로 둔다.
+2. 질문과 관련 있는 공고를 최대 ${MAX_PICKS}개 고르고, id와 title은 후보의 id·공고명을 그대로 쓴다. 관련 있는 공고가 없으면 picks를 빈 배열로 둔다.
+   - 각 pick의 amount·eligibility·판정은 반드시 그 id 공고 한 건의 내용에서만 가져온다. 다른 후보 공고의 내용과 섞지 않는다.
 3. amount: 사업개요에 지원 금액(예: "최대 5천만원")이 적혀 있을 때만 쓴다. 없으면 빈 글자로 둔다.
 4. eligibility: 사업개요와 지원대상에 적힌 신청 자격을 1~2문장으로 쉽게 쓴다. 적힌 것이 없으면 빈 글자로 둔다.
 5. companyType(기업 형태)과 businessAge(업력)를 "충족", "미충족", "확인 필요" 중 하나로 판정한다.

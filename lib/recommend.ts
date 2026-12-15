@@ -22,6 +22,8 @@ export type Check = {
 // AI가 공고 하나에 대해 돌려주는 판정
 export type AiPick = {
   id: string;
+  title: string; // AI가 적은 공고명. 후보의 공고명과 다르면 다른 공고와 섞인 것으로 보고 버린다
+
   amount: string;
   eligibility: string;
   region: { result: Verdict; reason: string }; // 전국 공고일 때만 쓴다
@@ -59,6 +61,14 @@ function overallVerdict(checks: Check[]): Verdict {
   return "충족";
 }
 
+// 띄어쓰기·기호 차이는 무시하고 공고명이 같은지 본다
+function sameTitle(a: string, b: string): boolean {
+  const normalize = (s: string) => s.replace(/[\s\p{P}\p{S}]/gu, "");
+  const x = normalize(a);
+  const y = normalize(b);
+  return x.length > 0 && (x === y || x.includes(y) || y.includes(x)) && Math.min(x.length, y.length) >= x.length * 0.6;
+}
+
 function orNotice(value: string): string {
   const trimmed = value.trim();
   return trimmed === "" ? CHECK_IN_NOTICE : trimmed;
@@ -72,6 +82,7 @@ export function buildCards(candidates: Candidate[], picks: AiPick[]): Card[] {
   for (const pick of picks) {
     const candidate = byId.get(pick.id);
     if (!candidate || seen.has(pick.id)) continue; // 후보에 없는 공고(지어낸 공고)나 중복은 버린다
+    if (!sameTitle(candidate.title, pick.title)) continue; // id와 공고명이 어긋나면 다른 공고와 섞인 답이므로 버린다
     seen.add(pick.id);
 
     // 분야와 (지역 해시태그·공고명으로 고른) 지역 공고는 앱이 이미 맞는 것만 골랐으므로 충족.
