@@ -74,6 +74,18 @@ describe("후보 공고 추리기", () => {
     expect(result.find((c) => c.id === "전국")?.nationwide).toBe(true);
   });
 
+  it("지역 해시태그가 모두 붙어 있어도 공고명에 다른 지역이 있으면 그 지역 공고로 본다", () => {
+    const result = selectCandidates(
+      [
+        notice({ id: "울산", title: "2026년 울산 남구 청년창업점포 지원사업", hashtags: [...REGIONS] }),
+        notice({ id: "강원", title: "[강원] 삼척시 창업 지원사업", hashtags: [...REGIONS] }),
+      ],
+      { region: "강원", question: "", today: TODAY },
+    );
+    expect(result.map((c) => c.id)).toEqual(["강원"]);
+    expect(result[0].nationwide).toBe(false);
+  });
+
   it("예전 지역 이름(광주)도 전남광주로 본다", () => {
     const result = selectCandidates([notice({ hashtags: ["광주"] })], {
       region: "전남광주",

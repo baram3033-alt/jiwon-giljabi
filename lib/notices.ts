@@ -53,12 +53,24 @@ function regionTags(notice: Notice): Set<string> {
   return tags;
 }
 
+// 공고명에 적힌 지역 (예: "[강원] 삼척시 …", "울산 남구 청년창업점포 …")
+// 기업마당이 지역 공고에도 지역 해시태그를 모두 붙이는 경우가 있어서, 공고명을 먼저 본다.
+function titleRegions(notice: Notice): Set<Region> {
+  const regions = new Set<Region>();
+  for (const word of ALL_REGION_TAGS) {
+    if (notice.title.includes(word)) regions.add(REGION_ALIASES[word] ?? (word as Region));
+  }
+  return regions;
+}
+
 export function isNationwide(notice: Notice): boolean {
-  return regionTags(notice).size >= NATIONWIDE_TAG_COUNT;
+  return titleRegions(notice).size === 0 && regionTags(notice).size >= NATIONWIDE_TAG_COUNT;
 }
 
 // 고른 지역 공고이거나 전국 공고이면 true
 export function matchesRegion(notice: Notice, region: Region): boolean {
+  const inTitle = titleRegions(notice);
+  if (inTitle.size > 0) return inTitle.has(region);
   return isNationwide(notice) || regionTags(notice).has(region);
 }
 
