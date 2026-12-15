@@ -33,20 +33,20 @@ export type Notice = {
   hashtags: string[]; // 해시태그 (지역·대상 등)
 };
 
-// 기업마당 API 응답의 공고 한 건 (필요한 항목만)
+// 기업마당 API 응답의 공고 한 건 (필요한 항목만, 값의 모양은 믿지 않고 하나씩 확인한다)
 type RawNotice = {
-  pblancId?: string;
-  pblancNm?: string;
-  pblancUrl?: string;
-  jrsdInsttNm?: string;
-  excInsttNm?: string;
-  pldirSportRealmLclasCodeNm?: string;
-  trgetNm?: string;
-  reqstBeginEndDe?: string;
-  bsnsSumryCn?: string;
-  reqstMthPapersCn?: string;
-  refrncNm?: string;
-  hashtags?: string;
+  pblancId?: unknown;
+  pblancNm?: unknown;
+  pblancUrl?: unknown;
+  jrsdInsttNm?: unknown;
+  excInsttNm?: unknown;
+  pldirSportRealmLclasCodeNm?: unknown;
+  trgetNm?: unknown;
+  reqstBeginEndDe?: unknown;
+  bsnsSumryCn?: unknown;
+  reqstMthPapersCn?: unknown;
+  refrncNm?: unknown;
+  hashtags?: unknown;
 };
 
 // 기업마당 연결 실패를 나타내는 오류 (화면에는 안내 문구만 보여 주기 위해 따로 구분)
@@ -58,8 +58,9 @@ export class BizinfoError extends Error {
 }
 
 // HTML 태그와 &nbsp; 같은 기호를 걷어 내고 공백을 정리한다
-function cleanText(value: string | undefined): string {
-  if (!value) return "";
+// 글자가 아닌 값(null, 숫자 등)이 와도 오류 없이 빈 글자로 본다 (검토 11번)
+function cleanText(value: unknown): string {
+  if (typeof value !== "string" || value === "") return "";
   return value
     .replace(/<[^>]*>/g, " ")
     .replace(/&nbsp;/g, " ")
@@ -72,15 +73,31 @@ function cleanText(value: string | undefined): string {
     .trim();
 }
 
+// 원문 주소: 기업마당 주소가 아니거나 비어 있으면 공고 ID로 만든 기업마당 주소를 쓴다 (검토 10번)
+function noticeUrl(raw: unknown, id: string): string {
+  const fallback = `https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=${encodeURIComponent(id)}`;
+  if (typeof raw !== "string") return fallback;
+  const url = raw.trim().startsWith("/") ? `https://www.bizinfo.go.kr${raw.trim()}` : raw.trim();
+  try {
+    const host = new URL(url).hostname;
+    return host === "bizinfo.go.kr" || host.endsWith(".bizinfo.go.kr") ? url : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 // API 응답 한 건을 앱에서 쓰는 모양으로 바꾼다
-function toNotice(raw: RawNotice): Notice | null {
-  if (!raw.pblancId || !raw.pblancNm) return null;
+// 모양이 이상한 항목(객체가 아님, ID·공고명 없음)은 건너뛴다 (검토 11번)
+function toNotice(item: unknown): Notice | null {
+  if (typeof item !== "object" || item === null) return null;
+  const raw = item as RawNotice;
+  const id = typeof raw.pblancId === "string" ? raw.pblancId.trim() : "";
+  const title = cleanText(raw.pblancNm);
+  if (!id || !title) return null;
   return {
-    id: raw.pblancId,
-    title: cleanText(raw.pblancNm),
-    url:
-      raw.pblancUrl ??
-      `https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=${raw.pblancId}`,
+    id,
+    title,
+    url: noticeUrl(raw.pblancUrl, id),
     agency: cleanText(raw.jrsdInsttNm),
     executor: cleanText(raw.excInsttNm),
     field: cleanText(raw.pldirSportRealmLclasCodeNm),
@@ -89,7 +106,7 @@ function toNotice(raw: RawNotice): Notice | null {
     summary: cleanText(raw.bsnsSumryCn),
     howToApply: cleanText(raw.reqstMthPapersCn),
     contact: cleanText(raw.refrncNm),
-    hashtags: (raw.hashtags ?? "")
+    hashtags: (typeof raw.hashtags === "string" ? raw.hashtags : "")
       .split(",")
       .map((tag) => tag.trim())
       .filter(Boolean),
@@ -129,9 +146,7 @@ async function fetchByField(field: Field, apiKey: string): Promise<Notice[]> {
   if (!Array.isArray(items)) {
     throw new BizinfoError(`기업마당 응답 형식이 예상과 다름 (분야: ${field})`);
   }
-  return items
-    .map((item) => toNotice(item as RawNotice))
-    .filter((notice): notice is Notice => notice !== null);
+  return items.map(toNotice).filter((notice): notice is Notice => notice !== null);
 }
 
 // 고른 관심 분야(최대 3개)의 공고를 받아 하나로 합친다. 같은 공고가 겹치면 한 번만 남긴다.
