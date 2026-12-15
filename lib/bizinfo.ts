@@ -2,10 +2,12 @@
 // API 안내: https://www.bizinfo.go.kr/apiDetail.do?id=bizinfoApi
 // 주의: 이 파일은 BIZINFO_API_KEY를 읽으므로 서버 쪽 코드에서만 불러 써야 한다.
 
+import type { Field } from "./conditions";
+
 const BIZINFO_API_URL = "https://www.bizinfo.go.kr/uss/rss/bizinfoApi.do";
 
 // 기업마당 API의 분야 코드 (searchLclasId)
-export const FIELD_CODES = {
+const FIELD_CODES: Record<Field, string> = {
   금융: "01",
   기술: "02",
   인력: "03",
@@ -13,11 +15,7 @@ export const FIELD_CODES = {
   내수: "05",
   창업: "06",
   경영: "07",
-} as const;
-
-export type Field = keyof typeof FIELD_CODES;
-
-export const FIELDS = Object.keys(FIELD_CODES) as Field[];
+};
 
 // 앱 안에서 쓰기 쉽게 정리한 공고 한 건
 export type Notice = {
