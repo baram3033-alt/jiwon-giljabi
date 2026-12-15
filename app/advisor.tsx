@@ -1,29 +1,125 @@
 "use client";
 
-// 화면 전체의 상태를 묶는 부분: 위쪽 조건 고르기 + 아래쪽 질문 입력
-// (PLAN 6번 작업. 질문을 보내 카드로 답을 받는 부분은 7번 작업에서 연결한다)
+// 화면 전체: 위쪽 조건 고르기 + 가운데 대화(카드 답변) + 아래쪽 질문 입력 (PLAN 6·7번 작업)
+// 대화 내용은 이 브라우저 화면에만 잠시 두고 서버에 저장하지 않는다. 새로고침하면 사라진다.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Conditions } from "@/lib/conditions";
+import { AI_ERROR_MESSAGE, type AskResponse } from "@/lib/recommend";
 import ConditionPanel, { EMPTY_CONDITIONS, missingConditions, type DraftConditions } from "./condition-panel";
+import NoticeCard from "./notice-card";
+
+type Message =
+  | { role: "user"; text: string }
+  | { role: "assistant"; response: AskResponse };
+
+// 서버에 함께 보낼 직전 대화 수 (질문·답 3번 분량)
+const HISTORY_LIMIT = 6;
+
+// 이어서 묻기 위해 AI에 보낼 직전 대화를 글자로 만든다
+function toHistory(messages: Message[]) {
+  return messages.slice(-HISTORY_LIMIT).map((message) => {
+    if (message.role === "user") return { role: "user" as const, text: message.text };
+    const r = message.response;
+    const text =
+      r.status === "ok"
+        ? `${r.summary} 추천한 공고: ${r.cards.map((card) => card.title).join(" / ")}`
+        : r.message;
+    return { role: "assistant" as const, text: text.slice(0, 2000) };
+  });
+}
+
+function AssistantReply({ response }: { response: AskResponse }) {
+  if (response.status === "error") {
+    return <p className="rounded-xl bg-red-50 p-4 text-sm text-red-800">{response.message}</p>;
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      {response.notice && (
+        <p className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">{response.notice}</p>
+      )}
+      {response.status === "empty" ? (
+        <p className="rounded-xl bg-white p-4 text-sm text-gray-700 shadow-sm">{response.message}</p>
+      ) : (
+        <>
+          <p className="text-sm leading-relaxed text-gray-800">{response.summary}</p>
+          {response.cards.map((card) => (
+            <NoticeCard key={card.id} card={card} />
+          ))}
+          <p className="text-xs text-gray-500">※ {response.disclaimer}</p>
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function Advisor() {
   const [conditions, setConditions] = useState<DraftConditions>(EMPTY_CONDITIONS);
   const [question, setQuestion] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [loading, setLoading] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
 
   const missing = missingConditions(conditions);
-  const canSend = missing.length === 0 && question.trim().length > 0;
+  const canSend = missing.length === 0 && question.trim().length > 0 && !loading;
 
-  function handleSubmit(event: React.FormEvent) {
+  // 새 메시지가 생기면 아래로 스크롤
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, loading]);
+
+  async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!canSend) return;
-    // 7번 작업에서 서버 창구(/api/ask)로 보내도록 연결한다
-    setNotice("질문 보내기는 다음 단계에서 연결됩니다.");
+
+    const text = question.trim();
+    const history = toHistory(messages);
+    setMessages((prev) => [...prev, { role: "user", text }]);
+    setQuestion("");
+    setLoading(true);
+
+    let response: AskResponse;
+    try {
+      const res = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conditions: conditions as Conditions, question: text, history }),
+      });
+      response = (await res.json()) as AskResponse;
+    } catch {
+      response = { status: "error", message: AI_ERROR_MESSAGE };
+    }
+
+    setMessages((prev) => [...prev, { role: "assistant", response }]);
+    setLoading(false);
   }
 
   return (
     <div className="flex flex-col gap-6">
       <ConditionPanel value={conditions} onChange={setConditions} />
+
+      {(messages.length > 0 || loading) && (
+        <section className="flex flex-col gap-4" aria-live="polite">
+          {messages.map((message, index) =>
+            message.role === "user" ? (
+              <p
+                key={index}
+                className="self-end rounded-2xl bg-blue-600 px-4 py-2 text-sm text-white"
+              >
+                {message.text}
+              </p>
+            ) : (
+              <AssistantReply key={index} response={message.response} />
+            ),
+          )}
+          {loading && (
+            <p className="animate-pulse text-sm text-gray-500">
+              찾는 중… 기업마당 공고를 살펴보고 있습니다 (10초 정도 걸릴 수 있어요)
+            </p>
+          )}
+          <div ref={bottomRef} />
+        </section>
+      )}
 
       <form
         onSubmit={handleSubmit}
@@ -38,7 +134,11 @@ export default function Advisor() {
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
             maxLength={500}
-            placeholder="예: 우리 회사가 받을 수 있는 R&D 지원사업 알려줘"
+            placeholder={
+              messages.length > 0
+                ? "이어서 질문해 보세요. 예: 첫 번째 공고는 어떻게 신청해?"
+                : "예: 우리 회사가 받을 수 있는 R&D 지원사업 알려줘"
+            }
             className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm"
           />
           <button
@@ -46,7 +146,7 @@ export default function Advisor() {
             disabled={!canSend}
             className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-gray-300"
           >
-            보내기
+            {loading ? "찾는 중…" : "보내기"}
           </button>
         </div>
 
@@ -55,10 +155,6 @@ export default function Advisor() {
             질문하려면 먼저 회사 조건을 모두 골라 주세요. 아직 고르지 않은 조건: {missing.join(", ")}
           </p>
         )}
-        {missing.length === 0 && question.trim().length === 0 && (
-          <p className="text-sm text-gray-500">조건을 모두 골랐습니다. 질문을 입력해 주세요.</p>
-        )}
-        {notice && <p className="text-sm text-gray-500">{notice}</p>}
 
         <p className="text-xs text-gray-500">
           이름, 연락처, 사업자등록번호 등은 입력하지 마세요.
