@@ -26,3 +26,10 @@ describe("개인정보 가리기", () => {
     expect(maskPersonalInfo(text)).toBe(text);
   });
 });
+
+describe("주민등록번호 (검토 14번)", () => {
+  it("주민등록번호를 가린다", () => {
+    expect(maskPersonalInfo("주민번호 900101-1234567 입니다")).toBe("주민번호 ******-******* 입니다");
+    expect(maskPersonalInfo("9001012234567")).toBe("******-*******");
+  });
+});

@@ -1,7 +1,7 @@
 // AI 판정을 카드로 정리하는 규칙 점검 (PLAN 4번 작업)
 import { describe, expect, it } from "vitest";
 import type { Candidate } from "./notices";
-import { CHECK_IN_NOTICE, buildCards, type AiPick } from "./recommend";
+import { CHECK_IN_NOTICE, UNGROUNDED_ANSWER, buildAnswer, buildCards, type AiPick } from "./recommend";
 
 function candidate(id: string, end: string): Candidate {
   return {
@@ -67,5 +67,25 @@ describe("카드 만들기", () => {
     expect(card.eligibility).toBe(CHECK_IN_NOTICE);
     expect(card.deadline).toBe("2026-12-30");
     expect(card.url).toBe("https://www.bizinfo.go.kr/A");
+  });
+});
+
+describe("숫자 대조 (검토 8번)", () => {
+  const source = { ...candidate("A", "2026-12-30"), summary: "1인당 최대 1,000만원 지원, 만 18세 이상" };
+
+  it("원문에 있는 숫자로 쓴 금액·자격은 그대로 보여 준다", () => {
+    const [card] = buildCards([source], [{ ...pick("A"), amount: "최대 1000만원", eligibility: "만 18세 이상" }]);
+    expect(card.amount).toBe("최대 1000만원");
+    expect(card.eligibility).toBe("만 18세 이상");
+  });
+
+  it("원문에 없는 숫자가 들어간 금액은 '공고문 확인 필요'로 바꾼다", () => {
+    const [card] = buildCards([source], [{ ...pick("A"), amount: "최대 5,000만원" }]);
+    expect(card.amount).toBe(CHECK_IN_NOTICE);
+  });
+
+  it("이어 묻기 답에 원문에 없는 숫자가 있으면 원문 확인 안내로 바꾼다", () => {
+    const answer = buildAnswer([source], { id: "A", title: "공고 A", text: "문의는 02-999-9999로 하세요." });
+    expect(answer?.text).toBe(UNGROUNDED_ANSWER);
   });
 });

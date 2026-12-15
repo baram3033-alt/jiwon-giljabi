@@ -89,6 +89,39 @@ function orNotice(value: string): string {
   return trimmed === "" ? CHECK_IN_NOTICE : trimmed;
 }
 
+// 이어 묻기 답의 숫자가 공고에 없을 때 대신 보여 줄 글
+export const UNGROUNDED_ANSWER = "이 내용은 공고 원문에서 직접 확인해 주세요.";
+
+// 글 속 숫자를 모은다 (1,000 → 1000, 01 → 1)
+function numbersIn(text: string): string[] {
+  return (text.replace(/(\d),(?=\d{3})/g, "$1").match(/\d+/g) ?? []).map((n) => String(Number(n)));
+}
+
+// AI가 쓴 글의 숫자(금액·나이·날짜·전화번호 등)가 모두 그 공고 원문에 있으면 true (검토 8번)
+// 원문에 없는 숫자가 하나라도 있으면 지어냈거나 다른 공고와 섞인 것으로 본다.
+export function isGrounded(value: string, candidate: Candidate): boolean {
+  const source = new Set(
+    numbersIn(
+      [
+        candidate.title,
+        candidate.summary,
+        candidate.target,
+        candidate.period,
+        candidate.howToApply,
+        candidate.contact,
+        candidate.hashtags.join(" "),
+      ].join(" "),
+    ),
+  );
+  return numbersIn(value).every((n) => source.has(n));
+}
+
+// 원문에 없는 숫자가 있으면 "공고문 확인 필요"로 바꾼다
+function grounded(value: string, candidate: Candidate): string {
+  const text = orNotice(value);
+  return text === CHECK_IN_NOTICE || isGrounded(text, candidate) ? text : CHECK_IN_NOTICE;
+}
+
 // 카드 위에 보여 줄 한 줄 요약을 앱이 만든다
 export function buildSummary(cards: Card[]): string {
   const base = `조건에 맞는 공고 ${cards.length}건을 골랐습니다.`;
@@ -102,7 +135,13 @@ export function buildAnswer(candidates: Candidate[], answer: AiAnswer | null): A
   if (!answer || answer.text.trim() === "") return null;
   const candidate = candidates.find((c) => c.id === answer.id);
   if (!candidate || !sameTitle(candidate.title, answer.title)) return null;
-  return { id: candidate.id, title: candidate.title, url: candidate.url, text: answer.text.trim() };
+  const text = answer.text.trim();
+  return {
+    id: candidate.id,
+    title: candidate.title,
+    url: candidate.url,
+    text: isGrounded(text, candidate) ? text : UNGROUNDED_ANSWER,
+  };
 }
 
 export function buildCards(candidates: Candidate[], picks: AiPick[]): Card[] {
@@ -140,8 +179,8 @@ export function buildCards(candidates: Candidate[], picks: AiPick[]): Card[] {
       agency: candidate.agency,
       nationwide: candidate.nationwide,
       deadline: candidate.deadlineLabel,
-      amount: orNotice(pick.amount),
-      eligibility: orNotice(pick.eligibility),
+      amount: grounded(pick.amount, candidate),
+      eligibility: grounded(pick.eligibility, candidate),
       verdict: overallVerdict(checks),
       checks,
     });

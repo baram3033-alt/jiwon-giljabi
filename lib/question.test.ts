@@ -43,3 +43,11 @@ describe("조건 정하기", () => {
     expect(notice).toBe("입력한 조건(강원)과 다르게 부산 기준으로 찾았습니다.");
   });
 });
+
+describe("지역이 여러 개인 질문 (검토 12번)", () => {
+  it("입력 조건 지역으로 찾고, 그렇게 했다고 알린다", () => {
+    const { effective, notice } = resolveConditions(base, "서울이나 부산 지원사업 알려줘");
+    expect(effective.region).toBe("강원");
+    expect(notice).toBe("질문에 지역이 여러 개(서울·부산) 있어 입력한 조건(강원) 기준으로 찾았습니다. 다른 지역은 하나씩 물어봐 주세요.");
+  });
+});

@@ -21,6 +21,7 @@ const REGION_WORDS: Record<string, Region> = {
 const REGION_SUFFIXES = [
   "", "시", "도", "광역시", "특별시", "특별자치시", "특별자치도", "지역", "권", "쪽", "소재",
   "에서", "에", "의", "은", "는", "이", "가", "을", "를", "로", "으로", "만",
+  "이나", "나", "와", "과", "랑", "이랑", "하고",
   "시에서", "시의", "시에", "도에서", "도의", "도에", "지역에서", "지역의", "지역에",
 ];
 
@@ -86,6 +87,11 @@ export function resolveConditions(
   if (regions.length === 1 && regions[0] !== conditions.region) {
     effective = { ...effective, region: regions[0] };
     notes.push(`입력한 조건(${conditions.region})과 다르게 ${regions[0]} 기준으로 찾았습니다.`);
+  } else if (regions.length > 1) {
+    // 한 번에 한 지역으로만 찾으므로, 어느 지역으로 찾았는지 알린다 (검토 12번)
+    notes.push(
+      `질문에 지역이 여러 개(${regions.join("·")}) 있어 입력한 조건(${conditions.region}) 기준으로 찾았습니다. 다른 지역은 하나씩 물어봐 주세요.`,
+    );
   }
 
   // 분야: 질문에 나온 분야가 입력한 관심 분야에 없으면 질문의 분야로 찾는다
