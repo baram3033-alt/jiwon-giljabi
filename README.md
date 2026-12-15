@@ -1,36 +1,79 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 지원사업 길잡이
 
-## Getting Started
+회사 조건을 고르고 질문하면, **기업마당 정부지원사업 공고** 중에서 맞는 사업을 골라 **자격 판정과 함께 카드로** 보여 주는 AI 질의응답 웹앱입니다.
 
-First, run the development server:
+- 접속 주소: https://jiwon-giljabi.vercel.app
+- 기획서: [PRD.md](PRD.md)
+- 구현 계획과 성공 기준: [PLAN.md](PLAN.md)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## 왜 만들었나
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+중소기업·스타트업 대표와 실무 담당자는 회사에 맞는 지원사업을 찾으려고 여러 누리집을 돌아다니며 긴 공고문을 직접 읽어야 합니다. 이 앱은 회사 조건과 질문만으로 신청할 수 있는 공고를 골라 주고, 자격이 맞는지까지 판정해 줍니다.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 무엇을 할 수 있나
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. **회사 조건 고르기**: 지역(16개), 관심 분야(최대 3개), 기업 형태(예비창업자·창업기업·중소기업·소상공인), 업력 4가지를 고릅니다.
+2. **자연어로 질문하기**: 예) "청년 창업 지원 알려줘", "우리 회사가 받을 수 있는 R&D 지원사업 알려줘"
+3. **카드로 답 받기**: 맞는 공고를 최대 3개 보여 줍니다. 카드마다 다음이 들어 있습니다.
+   - 공고명, 지원 금액, 신청 자격, 마감일, 기업마당 원문 링크
+   - 조건별 판정: ✅ 충족 / ❓ 확인 필요(이유 1문장) — "미충족" 공고는 추천에서 뺍니다
+4. **이어서 묻기**: "첫 번째 공고는 어떻게 신청해?"처럼 물으면 그 공고 한 건의 신청방법·문의처로 답합니다.
 
-## Learn More
+## 답을 믿을 수 있게 한 장치
 
-To learn more about Next.js, take a look at the following resources:
+- 공고 데이터는 **기업마당 Open API**에서만 받습니다. AI는 앱이 추린 후보 공고 안에서만 판정하고, 후보에 없는 공고나 공고명이 어긋난 답은 앱이 버립니다.
+- AI가 쓴 금액·자격의 숫자가 공고 원문에 없으면 "공고문 확인 필요"로 바꿉니다.
+- 마감이 지난 공고는 빼고, 신청기간이 날짜가 아니면 "상시 모집 (공고문 확인)"으로 표시합니다.
+- 맞는 공고가 없으면 "현재 조건에 맞는 공고를 찾지 못했습니다"라고만 답하고, 기업마당 연결이 실패하면 안내 문구만 보여 줍니다.
+- 모든 답 끝에 "최종 신청 자격은 공고문과 담당 기관에서 확인하세요" 문구를 붙입니다.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## 개인정보와 보안
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- 회사 조건과 대화 내용은 서버에 저장하지 않습니다.
+- 질문에 들어온 전화번호·이메일·사업자등록번호·주민등록번호는 AI에 보내기 전에 가립니다.
+- API 키는 서버에서만 읽고 화면(브라우저)으로 보내지 않습니다.
+- 질문 창구에 호출 횟수 제한(1분 10번·하루 100번)을 두고, 다른 사이트에서 보낸 요청은 막습니다.
 
-## Deploy on Vercel
+## 기술 스택
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- [Next.js](https://nextjs.org) (App Router, TypeScript, Tailwind CSS) — 화면과 서버 API를 한 프로젝트에서 처리
+- OpenAI `gpt-5.4-mini` — 후보 공고의 자격 판정과 설명
+- zod — AI 답과 요청이 정해진 모양인지 검사
+- vitest — 핵심 규칙 자동 점검
+- Vercel — 배포
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 직접 실행하기
+
+1. 프로젝트 폴더에 `.env` 파일을 만들고 두 값을 넣습니다. (이 파일은 저장소에 올리지 않습니다)
+
+   ```
+   BIZINFO_API_KEY=기업마당 Open API 인증키
+   OPENAI_API_KEY=OpenAI API 키
+   ```
+
+2. 패키지를 설치하고 개발 서버를 띄웁니다.
+
+   ```bash
+   npm install
+   npm run dev
+   ```
+
+3. 브라우저에서 http://localhost:3000 을 엽니다.
+
+자주 쓰는 명령: `npm run lint`(코드 검사), `npm test`(자동 점검), `npm run build`(배포용 빌드)
+
+## 폴더 구성
+
+| 경로 | 하는 일 |
+|---|---|
+| `app/page.tsx`, `app/advisor.tsx` | 한 화면: 조건 고르기·질문·카드 답변 |
+| `app/api/ask/route.ts` | 질문 창구 (조건 검사 → 개인정보 가리기 → 공고 받기 → 후보 추리기 → AI 판정 → 카드 정리) |
+| `lib/bizinfo.ts` | 기업마당 Open API에서 공고 받기 |
+| `lib/notices.ts`, `lib/regions.ts` | 마감·지역·관련도로 후보 공고 추리기 |
+| `lib/ai.ts` | OpenAI로 자격 판정 |
+| `lib/recommend.ts` | AI 답 검증과 카드 만들기 |
+| `lib/question.ts` | 질문 속 지역·분야 찾기 |
+| `lib/privacy.ts` | 개인정보 가리기 |
+| `lib/rate-limit.ts` | 호출 횟수 제한 |
+
+데이터 출처: [기업마당](https://www.bizinfo.go.kr) 지원사업정보 Open API
