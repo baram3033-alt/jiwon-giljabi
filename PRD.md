@@ -161,4 +161,5 @@
 
 - **Next.js**: 화면과 서버 쪽 코드(API)를 한 프로젝트에서 처리한다.
 - **AI 모델 API**: 공고 데이터를 읽고 답변과 자격 판정을 만든다. 개발 단계에서 **OpenAI `gpt-5.4-mini`**로 정했다.
-- **고정 이유**: STEP 1에서 my-app에 이미 설치했고, Part 5에서 Vercel로 배포할 예정이어서 그대로 이어지게 하기 위함이다.
+- **고정 이유**: STEP 1에서 my-app에 이미 설치했고, Part 5에서 Vercel로 배포하므로 그대로 이어지게 하기 위함이다.
+- **배포**: Vercel 프로덕션으로 배포했다 (https://jiwon-giljabi.vercel.app).
